@@ -149,8 +149,47 @@ namespace JDMemory.UI
             Refresh();
         }
 
+        // ログに残す「タブに何を出しているか」「どの画面で調整したか」（変わった時だけ1行）
+        private string _lastLoggedView;
+        private string _lastLoggedAdjust;
+
+        private string ViewSignature()
+        {
+            return $"{Context} {Selection?.KeyString ?? "-"}";
+        }
+
+        private void LogViewIfChanged()
+        {
+            try
+            {
+                string view = ViewSignature();
+                if (view != _lastLoggedView)
+                {
+                    _lastLoggedView = view;
+                    _lastLoggedAdjust = null;
+                    Plugin.Log.Info($"タブの表示: {view}");
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.Error(e);
+            }
+        }
+
+        /// <summary>その画面・その譜面で調整を始めた時だけ1行（値は曲の開始時の行に出る）</summary>
+        private void LogAdjustIfChanged()
+        {
+            string adjust = ViewSignature();
+            if (adjust != _lastLoggedAdjust)
+            {
+                _lastLoggedAdjust = adjust;
+                Plugin.Log.Info($"タブで調整: {adjust}");
+            }
+        }
+
         private void Refresh()
         {
+            LogViewIfChanged();
             Notify(nameof(ContextText));
             Notify(nameof(HasContext));
             Notify(nameof(MapInfo));
@@ -319,6 +358,7 @@ namespace JDMemory.UI
                     return;
                 }
                 PlayState.SetJD(s, value);
+                LogAdjustIfChanged();
                 Notify(nameof(RtValue));
                 Notify(nameof(SummaryText));
             }
@@ -336,6 +376,7 @@ namespace JDMemory.UI
                     return;
                 }
                 PlayState.SetJD(s, JumpMath.ToJumpDistance(value, s.Njs));
+                LogAdjustIfChanged();
                 Notify(nameof(JdValue));
                 Notify(nameof(SummaryText));
             }
@@ -441,6 +482,7 @@ namespace JDMemory.UI
                 return;
             }
             PlayState.SetJD(s, jumpDistance);
+            LogAdjustIfChanged();
             Notify(nameof(JdValue));
             Notify(nameof(RtValue));
             Notify(nameof(SummaryText));

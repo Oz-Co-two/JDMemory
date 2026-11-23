@@ -75,6 +75,19 @@ namespace JDMemory.Core
             bool changed = inRoom != InMultiplayerPlusRoom
                            || selection?.KeyString != RoomSelection?.KeyString
                            || (status ?? "") != RoomStatus;
+            if (changed)
+            {
+                if (inRoom != InMultiplayerPlusRoom)
+                {
+                    Plugin.Log.Info(inRoom ? "Multiplayer+ の部屋に入りました" : "Multiplayer+ の部屋を出ました");
+                }
+                if (inRoom)
+                {
+                    Plugin.Log.Info(selection != null
+                        ? $"Multiplayer+ 部屋の曲: {selection.KeyString} ({selection.SongName} [{selection.DifficultyLabel}])"
+                        : $"Multiplayer+ 部屋の曲: なし（{status}）");
+                }
+            }
             InMultiplayerPlusRoom = inRoom;
             RoomSelection = selection;
             RoomStatus = status ?? "";
@@ -181,7 +194,7 @@ namespace JDMemory.Core
                 Practice = practice,
                 DesiredJD = desired,
             };
-            Plugin.Log.Debug($"BeginPlay {selection.KeyString} practice={practice} desired={desired}");
+            Plugin.Log.Debug($"BeginPlay {selection.KeyString} practice={practice} desired={desired} ({GetJDSource(selection)})");
         }
 
         /// <summary>
@@ -211,7 +224,7 @@ namespace JDMemory.Core
                 Speed = speed,
                 Initialized = true,
             };
-            Plugin.Log.Info($"{mode} level {selection.KeyString} desired={desired?.ToString("0.00") ?? "-"} speed={speed}");
+            Plugin.Log.Info($"{mode} level {selection.KeyString} desired={desired?.ToString("0.00") ?? "-"} ({GetJDSource(selection)}) speed={speed}");
         }
 
         /// <summary>ゲーム本来のマルチで、レベルの準備が始まった</summary>
