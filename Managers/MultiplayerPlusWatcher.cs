@@ -58,12 +58,12 @@ namespace JDMemory.Managers
                     {
                         _inRoom = false;
                         _lastSignature = null;
-                        PlayState.SetMultiplayerPlusRoom(false, null, "");
+                        PlayState.SetMultiplayerPlusRoom(false, null, "", "");
                     }
                     return;
                 }
 
-                string signature = room.HasLevel ? room.Signature : "";
+                string signature = room.HasLevel ? room.Signature : $"{room.Source}|-";
                 bool waitingForLevel = room.HasLevel && PlayState.RoomSelection == null;
                 if (_inRoom && signature == _lastSignature && !(waitingForLevel && now >= _nextRetry))
                 {
@@ -75,9 +75,12 @@ namespace JDMemory.Managers
 
                 MapSelection selection = null;
                 string status;
+                string label = Label(room.Source);
                 if (!room.HasLevel)
                 {
-                    status = "ホストが曲を選ぶと履歴が出ます";
+                    status = room.Source == MultiplayerPlusSongSource.Room
+                        ? "部屋の曲を読み取れません"
+                        : room.Democracy ? "曲を選ぶと履歴が出ます（投票の部屋）" : "ホストが曲を選ぶと履歴が出ます";
                 }
                 else
                 {
@@ -98,7 +101,7 @@ namespace JDMemory.Managers
                         status = "";
                     }
                 }
-                PlayState.SetMultiplayerPlusRoom(true, selection, status);
+                PlayState.SetMultiplayerPlusRoom(true, selection, status, label);
             }
             catch (Exception e)
             {
@@ -106,7 +109,21 @@ namespace JDMemory.Managers
                 _enabled = false;
                 Plugin.Log.Error($"Multiplayer+ の部屋の情報を読めませんでした。部屋の中のタブは使えません: {e}");
                 _inRoom = false;
-                PlayState.SetMultiplayerPlusRoom(false, null, "");
+                PlayState.SetMultiplayerPlusRoom(false, null, "", "");
+            }
+        }
+
+        /// <summary>タブの一番上の行に出す、曲の種類</summary>
+        private static string Label(MultiplayerPlusSongSource source)
+        {
+            switch (source)
+            {
+                case MultiplayerPlusSongSource.Host:
+                    return "ホストが選んだ曲";
+                case MultiplayerPlusSongSource.Self:
+                    return "自分が選んだ曲（投票）";
+                default:
+                    return "部屋の曲";
             }
         }
     }

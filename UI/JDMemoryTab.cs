@@ -282,7 +282,8 @@ namespace JDMemory.UI
                 switch (Context)
                 {
                     case TabContext.MultiplayerPlusRoom:
-                        return "<color=#88ccff>Multiplayer+ 部屋の曲（開始の瞬間の値が入ります）</color>";
+                        string label = PlayState.RoomSelectionLabel.Length > 0 ? PlayState.RoomSelectionLabel : "部屋の曲";
+                        return $"<color=#88ccff>Multiplayer+ {label}（開始の瞬間の値が入ります）</color>";
                     case TabContext.MultiplayerPlusBrowsing:
                         return "<color=#88ccff>Multiplayer+ 選んでいる曲</color>";
                     default:

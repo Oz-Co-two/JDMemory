@@ -65,16 +65,23 @@ namespace JDMemory.Core
         /// <summary>RoomSelection が null の時に、タブに出す説明</summary>
         internal static string RoomStatus { get; private set; } = "";
 
-        internal static void SetMultiplayerPlusRoom(bool inRoom, MapSelection selection, string status)
+        /// <summary>RoomSelection が何の曲か（ホストが選んだ曲／自分が選んだ曲（投票）／部屋の曲）</summary>
+        internal static string RoomSelectionLabel { get; private set; } = "";
+
+        internal static void SetMultiplayerPlusRoom(bool inRoom, MapSelection selection, string status, string label)
         {
             if (!inRoom)
             {
                 selection = null;
                 status = "";
+                label = "";
             }
+            status ??= "";
+            label ??= "";
             bool changed = inRoom != InMultiplayerPlusRoom
                            || selection?.KeyString != RoomSelection?.KeyString
-                           || (status ?? "") != RoomStatus;
+                           || status != RoomStatus
+                           || label != RoomSelectionLabel;
             if (changed)
             {
                 if (inRoom != InMultiplayerPlusRoom)
@@ -84,13 +91,14 @@ namespace JDMemory.Core
                 if (inRoom)
                 {
                     Plugin.Log.Info(selection != null
-                        ? $"Multiplayer+ 部屋の曲: {selection.KeyString} ({selection.SongName} [{selection.DifficultyLabel}])"
-                        : $"Multiplayer+ 部屋の曲: なし（{status}）");
+                        ? $"Multiplayer+ {label}: {selection.KeyString} ({selection.SongName} [{selection.DifficultyLabel}])"
+                        : $"Multiplayer+ {label}: なし（{status}）");
                 }
             }
             InMultiplayerPlusRoom = inRoom;
             RoomSelection = selection;
-            RoomStatus = status ?? "";
+            RoomStatus = status;
+            RoomSelectionLabel = label;
             if (changed)
             {
                 SelectionChanged?.Invoke();
@@ -103,6 +111,7 @@ namespace JDMemory.Core
             InMultiplayerPlusRoom = false;
             RoomSelection = null;
             RoomStatus = "";
+            RoomSelectionLabel = "";
         }
 
         internal static void SetSelected(MapSelection selection)
