@@ -19,6 +19,12 @@ namespace JDMemory.Core
         public float Speed { get; set; } = 1f;
         public bool Practice { get; set; }
 
+        public const string ModeMultiplayer = "Multi";
+        public const string ModeMultiplayerPlus = "MP+";
+
+        /// <summary>遊び方。ソロ・練習は無し、"Multi"＝ゲーム本来のマルチ、"MP+"＝BeatSaberPlus の Multiplayer+</summary>
+        public string Mode { get; set; }
+
         /// <summary>JDMemory が JD を変更したか（オフ時は false）</summary>
         public bool Applied { get; set; }
 

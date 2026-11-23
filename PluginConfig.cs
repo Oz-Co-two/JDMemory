@@ -10,6 +10,12 @@ namespace JDMemory
         /// <summary>JDMemory で JD を変更するか（オフでも履歴の記録は行う）</summary>
         public virtual bool Enabled { get; set; } = true;
 
+        /// <summary>
+        /// マルチ（ゲーム本来のマルチ・BeatSaberPlus の Multiplayer+）でも JD を変更するか。
+        /// オフでもマルチの結果は記録する。Enabled がオフならこちらに関係なく変えない。
+        /// </summary>
+        public virtual bool UseInMultiplayer { get; set; } = true;
+
         /// <summary>未プレイの譜面にデフォルト値を使うか（オフなら譜面の初期値）</summary>
         public virtual bool UseDefault { get; set; } = false;
 

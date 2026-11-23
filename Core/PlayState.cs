@@ -3,10 +3,22 @@ using System.Collections.Generic;
 
 namespace JDMemory.Core
 {
-    /// <summary>今回のプレイ（ソロ・練習）の情報</summary>
+    /// <summary>どこから始まったプレイか</summary>
+    internal enum PlayMode
+    {
+        /// <summary>ソロ・練習（プレイボタン）</summary>
+        Solo,
+        /// <summary>ゲーム本来のマルチ（MultiplayerCore を使うものも含む）</summary>
+        Multiplayer,
+        /// <summary>BeatSaberPlus の Multiplayer+（ゲームにはソロの形で曲を始めさせる）</summary>
+        MultiplayerPlus,
+    }
+
+    /// <summary>今回のプレイ（ソロ・練習・マルチ）の情報</summary>
     internal sealed class PlayContext
     {
         public MapSelection Selection;
+        public PlayMode Mode;
         public bool Practice;
 
         /// <summary>JDMemory が適用する JD（オフのときは null）</summary>
@@ -34,6 +46,12 @@ namespace JDMemory.Core
 
         internal static MapSelection Selected { get; private set; }
         internal static PlayContext Current { get; private set; }
+
+        /// <summary>Multiplayer+ が曲を始めようとしている最中（次のソロ形式のレベル準備を Multiplayer+ の曲として扱う）</summary>
+        internal static bool MultiplayerPlusStarting { get; set; }
+
+        /// <summary>自分のレーンのノーツを出す準備の最中（ゲーム本来のマルチで、他の人のレーンと見分けるため）</summary>
+        internal static bool InLocalSpawnSetup { get; set; }
 
         internal static event Action SelectionChanged;
         internal static event Action HistoryChanged;
@@ -123,18 +141,71 @@ namespace JDMemory.Core
             Current = new PlayContext
             {
                 Selection = selection,
+                Mode = PlayMode.Solo,
                 Practice = practice,
                 DesiredJD = desired,
             };
             Plugin.Log.Debug($"BeginPlay {selection.KeyString} practice={practice} desired={desired}");
         }
 
-        /// <summary>ゲーム側でレベルの準備が始まった</summary>
+        /// <summary>
+        /// マルチの曲が始まる（ゲーム本来のマルチ・Multiplayer+）。
+        /// 値はここ（曲の準備の時点）で決めるので、ロビーや曲選びの画面のどこで調整しても、その時の値が入る。
+        /// </summary>
+        private static void BeginMultiplayer(MapSelection selection, PlayMode mode, float speed)
+        {
+            if (selection == null)
+            {
+                Current = null;
+                return;
+            }
+
+            var config = PluginConfig.Instance;
+            float? desired = null;
+            if (config.Enabled && config.UseInMultiplayer)
+            {
+                desired = Math.Max(GetJD(selection), selection.MinJD);
+            }
+
+            Current = new PlayContext
+            {
+                Selection = selection,
+                Mode = mode,
+                DesiredJD = desired,
+                Speed = speed,
+                Initialized = true,
+            };
+            Plugin.Log.Info($"{mode} level {selection.KeyString} desired={desired?.ToString("0.00") ?? "-"} speed={speed}");
+        }
+
+        /// <summary>ゲーム本来のマルチで、レベルの準備が始まった</summary>
+        internal static void OnMultiplayerLevelInit(MultiplayerLevelScenesTransitionSetupDataSO setupData, GameplayModifiers modifiers)
+        {
+            BeginMultiplayer(MapSelection.Create(setupData.beatmapKey, setupData.beatmapLevel), PlayMode.Multiplayer,
+                modifiers?.songSpeedMul ?? 1f);
+        }
+
+        /// <summary>ゲーム側でレベルの準備が始まった（ソロ・練習・Multiplayer+）</summary>
         internal static void OnStandardLevelInit(StandardLevelScenesTransitionSetupDataSO setupData)
         {
+            if (MultiplayerPlusStarting)
+            {
+                MultiplayerPlusStarting = false;
+                BeginMultiplayer(MapSelection.Create(setupData.beatmapKey, setupData.beatmapLevel), PlayMode.MultiplayerPlus,
+                    setupData.gameplayModifiers?.songSpeedMul ?? 1f);
+                return;
+            }
+
             var current = Current;
             if (current == null)
             {
+                return;
+            }
+            if (current.Mode != PlayMode.Solo)
+            {
+                // 前のマルチの曲の情報が残っている（切断などで終わりを受け取れなかった）
+                Plugin.Log.Debug("Stale multiplayer context; ignoring this level");
+                Current = null;
                 return;
             }
 
@@ -154,10 +225,62 @@ namespace JDMemory.Core
             current.Initialized = true;
         }
 
-        /// <summary>マルチ・キャンペーンなど対象外のレベルが始まった</summary>
+        /// <summary>キャンペーンなど対象外のレベルが始まった</summary>
         internal static void OnOtherLevelInit()
         {
             Current = null;
+        }
+
+        /// <summary>ゲーム本来のマルチのレベルが終わった（途中参加・見学・切断は記録しない）</summary>
+        internal static void OnMultiplayerLevelFinished(MultiplayerResultsData resultsData)
+        {
+            var current = Current;
+            if (current == null || current.Mode != PlayMode.Multiplayer)
+            {
+                return;
+            }
+            // マルチにやり直しは無いので、ここで終わり
+            Current = null;
+
+            var mp = resultsData?.localPlayerResultData?.multiplayerLevelCompletionResults;
+            var results = mp?.levelCompletionResults;
+            if (mp == null || results == null
+                || mp.playerLevelEndState == MultiplayerLevelCompletionResults.MultiplayerPlayerLevelEndState.NotStarted)
+            {
+                Plugin.Log.Debug("Multiplayer level without local results; not recording");
+                return;
+            }
+
+            string result;
+            switch (mp.playerLevelEndReason)
+            {
+                case MultiplayerLevelCompletionResults.MultiplayerPlayerLevelEndReason.Cleared:
+                    result = "Cleared";
+                    break;
+                case MultiplayerLevelCompletionResults.MultiplayerPlayerLevelEndReason.Failed:
+                    result = "Failed";
+                    break;
+                case MultiplayerLevelCompletionResults.MultiplayerPlayerLevelEndReason.GivenUp:
+                case MultiplayerLevelCompletionResults.MultiplayerPlayerLevelEndReason.Quit:
+                case MultiplayerLevelCompletionResults.MultiplayerPlayerLevelEndReason.HostEndedLevel:
+                    result = "Quit";
+                    break;
+                default:
+                    // 見学していた・始められなかった・終わってから入った
+                    Plugin.Log.Debug($"Multiplayer end reason {mp.playerLevelEndReason}; not recording");
+                    return;
+            }
+
+            Record(current, results, result);
+        }
+
+        /// <summary>ゲーム本来のマルチで切断された（記録しない）</summary>
+        internal static void OnMultiplayerDisconnected()
+        {
+            if (Current?.Mode == PlayMode.Multiplayer)
+            {
+                Current = null;
+            }
         }
 
         internal static void OnScoreChanged(int multipliedScore, int maxMultipliedScore)
@@ -199,12 +322,22 @@ namespace JDMemory.Core
 
             bool restart = results.levelEndAction == LevelCompletionResults.LevelEndAction.Restart;
 
+            bool recorded = Record(current, results, result);
+            ResetAfterFinish(current, restart);
+            if (recorded)
+            {
+                HistoryChanged?.Invoke();
+            }
+        }
+
+        /// <summary>結果を履歴に残す（残したら true）</summary>
+        private static bool Record(PlayContext current, LevelCompletionResults results, string result)
+        {
             // ノーツを1つも処理していない（すぐやめた・すぐやり直した）ものは残さない
             if (current.MaxMultipliedScore <= 0 && result != "Cleared")
             {
                 Plugin.Log.Debug("No notes played; not recording");
-                ResetAfterFinish(current, restart);
-                return;
+                return false;
             }
 
             var selection = current.Selection;
@@ -220,6 +353,7 @@ namespace JDMemory.Core
                 OriginalJD = (float)Math.Round(selection.OriginalJD, 2),
                 Speed = current.Speed,
                 Practice = current.Practice,
+                Mode = ModeLabel(current.Mode),
                 Applied = current.Applied,
                 Result = result,
                 Accuracy = current.MaxMultipliedScore > 0
@@ -232,10 +366,22 @@ namespace JDMemory.Core
 
             HistoryStore.Instance?.Add(selection, entry);
             PendingJD.Remove(selection.KeyString);
-            Plugin.Log.Info($"Recorded {selection.SongName} [{selection.DifficultyLabel}] JD {entry.JD} RT {entry.RT} {result} {entry.Accuracy}%");
+            Plugin.Log.Info($"Recorded {selection.SongName} [{selection.DifficultyLabel}] JD {entry.JD} RT {entry.RT} {result} {entry.Accuracy}% ({current.Mode})");
+            return true;
+        }
 
-            ResetAfterFinish(current, restart);
-            HistoryChanged?.Invoke();
+        /// <summary>履歴に残す遊び方の印（ソロは付けない）</summary>
+        private static string ModeLabel(PlayMode mode)
+        {
+            switch (mode)
+            {
+                case PlayMode.Multiplayer:
+                    return HistoryEntry.ModeMultiplayer;
+                case PlayMode.MultiplayerPlus:
+                    return HistoryEntry.ModeMultiplayerPlus;
+                default:
+                    return null;
+            }
         }
 
         private static void ResetAfterFinish(PlayContext current, bool restart)

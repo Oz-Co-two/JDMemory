@@ -412,6 +412,14 @@ namespace JDMemory.UI
             {
                 extra += " 練習";
             }
+            if (e.Mode == HistoryEntry.ModeMultiplayer)
+            {
+                extra += " マルチ";
+            }
+            else if (e.Mode == HistoryEntry.ModeMultiplayerPlus)
+            {
+                extra += " MP+";
+            }
             return $"{e.Time:MM/dd HH:mm}  JD {e.JD:0.0#} / {e.RT:0}ms  {result} {acc} ミス{e.Misses}{extra}";
         }
 
@@ -426,6 +434,13 @@ namespace JDMemory.UI
         }
 
         // ---- その他の設定 ----------------------------------------------------
+
+        [UIValue("use_in_multiplayer")]
+        public bool UseInMultiplayer
+        {
+            get => Config.UseInMultiplayer;
+            set => Config.UseInMultiplayer = value;
+        }
 
         [UIValue("pin_tab_first")]
         public bool PinTabFirst

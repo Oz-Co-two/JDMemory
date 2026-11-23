@@ -82,6 +82,8 @@
 
       <!-- その他 -->
       <text text='― その他 ―' font-size='3.8' align='Center' font-color='#aaaaaa'/>
+      <checkbox-setting text='マルチでも JD を変える' value='use_in_multiplayer' apply-on-change='true' bind-value='true'
+                        hover-hint='ゲーム本来のマルチと BS+ の Multiplayer+ で、曲が始まる時にこの譜面の値（前回の値・無ければデフォルトか譜面の初期値）を入れます。オフでもマルチの結果は履歴に残ります'/>
       <checkbox-setting text='MODS タブの先頭に表示（次回起動から）' value='pin_tab_first' apply-on-change='true' bind-value='true'
                         hover-hint='オン：MODS タブの並びで JDMemory を一番左にする／オフ：他の MOD と同じく名前順。切り替えはゲームを再起動すると反映されます'/>
       <checkbox-setting text='新しい版を確認する（起動時に GitHub へ接続）' value='check_updates' apply-on-change='true' bind-value='true'

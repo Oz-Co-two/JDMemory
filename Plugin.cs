@@ -26,7 +26,8 @@ namespace JDMemory
             HistoryStore.Instance = HistoryStore.Load();
 
             zenjector.Install<MenuInstaller>(Location.Menu);
-            zenjector.Install<PlayerInstaller>(Location.StandardPlayer);
+            // ソロ・練習・Multiplayer+（ソロの形で始まる）と、ゲーム本来のマルチで自分が遊んでいる時
+            zenjector.Install<PlayerInstaller>(Location.StandardPlayer | Location.MultiPlayer);
         }
 
         [OnStart]
