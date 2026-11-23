@@ -56,6 +56,42 @@ namespace JDMemory.Core
         internal static event Action SelectionChanged;
         internal static event Action HistoryChanged;
 
+        /// <summary>Multiplayer+ の部屋に入っているか</summary>
+        internal static bool InMultiplayerPlusRoom { get; private set; }
+
+        /// <summary>Multiplayer+ の部屋で選ばれている譜面（まだ無い・手元に無い時は null）</summary>
+        internal static MapSelection RoomSelection { get; private set; }
+
+        /// <summary>RoomSelection が null の時に、タブに出す説明</summary>
+        internal static string RoomStatus { get; private set; } = "";
+
+        internal static void SetMultiplayerPlusRoom(bool inRoom, MapSelection selection, string status)
+        {
+            if (!inRoom)
+            {
+                selection = null;
+                status = "";
+            }
+            bool changed = inRoom != InMultiplayerPlusRoom
+                           || selection?.KeyString != RoomSelection?.KeyString
+                           || (status ?? "") != RoomStatus;
+            InMultiplayerPlusRoom = inRoom;
+            RoomSelection = selection;
+            RoomStatus = status ?? "";
+            if (changed)
+            {
+                SelectionChanged?.Invoke();
+            }
+        }
+
+        /// <summary>メニューを作り直す時など。知らせは出さない</summary>
+        internal static void ResetMultiplayerPlusRoom()
+        {
+            InMultiplayerPlusRoom = false;
+            RoomSelection = null;
+            RoomStatus = "";
+        }
+
         internal static void SetSelected(MapSelection selection)
         {
             if (selection == null)

@@ -22,6 +22,7 @@
       <checkbox-setting text='JDMemory で JD を変える' value='enabled' apply-on-change='true' bind-value='true'
                         hover-hint='オフにすると JD は変えずに、履歴の記録だけ行います'/>
 
+      <text text='~context_text' font-size='3.4' rich-text='true' word-wrapping='true' align='Center' active='~has_context'/>
       <text text='~map_info' font-size='3.6' rich-text='true' word-wrapping='false' align='Center'/>
       <text text='~warning_text' font-size='3.4' rich-text='true' word-wrapping='true' align='Center' active='~has_warning'/>
 

@@ -148,11 +148,16 @@ namespace JDMemory.Patches
     [HarmonyPatch]
     internal static class MultiplayerPlusStartPatch
     {
-        private const string MultiplayerPlusAssembly = "BeatSaberPlus_Multiplayer";
+        private const string MultiplayerPlusAssembly = Interop.MultiplayerPlusRoom.AssemblyName;
 
         private static IEnumerable<MethodBase> Targets()
         {
-            var type = AccessTools.TypeByName("CP_SDK_BS.Game.Levels");
+            // Multiplayer+ が入っていなければ付けない（ChatPlexSDK だけ入っている人にも影響しない）
+            if (!Interop.MultiplayerPlusRoom.IsInstalled)
+            {
+                return Enumerable.Empty<MethodBase>();
+            }
+            var type = Interop.MultiplayerPlusRoom.FindAssembly("ChatPlexSDK_BS")?.GetType("CP_SDK_BS.Game.Levels");
             return type == null
                 ? Enumerable.Empty<MethodBase>()
                 : AccessTools.GetDeclaredMethods(type).Where(m => m.Name == "StartBeatmapLevel");

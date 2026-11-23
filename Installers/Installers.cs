@@ -9,6 +9,7 @@ namespace JDMemory.Installers
         public override void InstallBindings()
         {
             Container.BindInterfacesTo<SelectionWatcher>().AsSingle();
+            Container.BindInterfacesTo<MultiplayerPlusWatcher>().AsSingle();
             Container.BindInterfacesTo<JDMemoryTab>().AsSingle();
             Container.BindInterfacesTo<UpdateChecker>().AsSingle();
         }

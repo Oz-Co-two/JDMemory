@@ -14,27 +14,108 @@ namespace JDMemory.UI
 {
     /// <summary>
     /// 曲選択画面の左パネル「MODS」タブに出す JDMemory の画面。
+    /// ソロの曲選択画面と、BeatSaberPlus の Multiplayer+ の部屋の中で使える。
     /// </summary>
     internal sealed class JDMemoryTab : IInitializable, IDisposable, INotifyPropertyChanged
     {
         internal const string TabName = "JDMemory";
         private const string ResourcePath = "JDMemory.UI.JDMemoryTab.bsml";
 
+        /// <summary>タブが出ている画面</summary>
+        private enum TabContext
+        {
+            /// <summary>ソロ・練習（パーティーも含む）の曲選択</summary>
+            Solo,
+            /// <summary>Multiplayer+ の部屋（部屋で選ばれた曲を出す）</summary>
+            MultiplayerPlusRoom,
+            /// <summary>Multiplayer+ でホストが「Select」の画面で曲を選んでいる最中（選んでいる曲を出す）</summary>
+            MultiplayerPlusBrowsing,
+            /// <summary>それ以外（ゲーム本来のマルチの曲選びなど。JDMemory の値を確かめていない画面）</summary>
+            Unsupported,
+        }
+
         public event PropertyChangedEventHandler PropertyChanged;
 
         [UIComponent("jd_slider")] private SliderSetting _jdSlider = null;
         [UIComponent("rt_slider")] private SliderSetting _rtSlider = null;
 
+        private readonly MainFlowCoordinator _mainFlow;
+        private readonly GameplaySetupViewController _gameplaySetup;
+        private readonly StandardLevelDetailViewController _levelDetail;
+
+        public JDMemoryTab([InjectOptional] MainFlowCoordinator mainFlow,
+                           [InjectOptional] GameplaySetupViewController gameplaySetup,
+                           [InjectOptional] StandardLevelDetailViewController levelDetail)
+        {
+            _mainFlow = mainFlow;
+            _gameplaySetup = gameplaySetup;
+            _levelDetail = levelDetail;
+        }
+
         private static PluginConfig Config => PluginConfig.Instance;
-        private static MapSelection Selection => PlayState.Selected;
-        private static MapHistory History => Selection != null ? HistoryStore.Instance?.Get(Selection.KeyString) : null;
+
+        private TabContext Context
+        {
+            get
+            {
+                if (PlayState.InMultiplayerPlusRoom)
+                {
+                    // 部屋の中で「Select」を押すと、ソロの曲選択画面（曲の詳細）が借りて出される
+                    return _levelDetail != null && _levelDetail.isInViewControllerHierarchy
+                        ? TabContext.MultiplayerPlusBrowsing
+                        : TabContext.MultiplayerPlusRoom;
+                }
+                var youngest = _mainFlow != null ? _mainFlow.YoungestChildFlowCoordinatorOrSelf() : null;
+                return youngest == null || youngest is SinglePlayerLevelSelectionFlowCoordinator
+                    ? TabContext.Solo
+                    : TabContext.Unsupported;
+            }
+        }
+
+        private bool IsMultiplayerPlus => Context == TabContext.MultiplayerPlusRoom || Context == TabContext.MultiplayerPlusBrowsing;
+
+        /// <summary>タブに出す譜面（画面によって、選んでいる譜面か部屋の譜面）</summary>
+        private MapSelection Selection
+        {
+            get
+            {
+                switch (Context)
+                {
+                    case TabContext.MultiplayerPlusRoom:
+                        return PlayState.RoomSelection;
+                    case TabContext.Unsupported:
+                        return null;
+                    default:
+                        return PlayState.Selected;
+                }
+            }
+        }
+
+        private MapHistory History
+        {
+            get
+            {
+                var s = Selection;
+                return s != null ? HistoryStore.Instance?.Get(s.KeyString) : null;
+            }
+        }
 
         public void Initialize()
         {
-            GameplaySetup.Instance.AddTab(TabName, ResourcePath, this, MenuType.Solo);
+            // Multiplayer+ の部屋は BSML から見ると「ソロ以外（Custom）」の画面
+            GameplaySetup.Instance.AddTab(TabName, ResourcePath, this, MenuType.Solo | MenuType.Custom);
             PlayState.SelectionChanged += Refresh;
             PlayState.HistoryChanged += Refresh;
             UpdateInfo.Changed += OnUpdateInfoChanged;
+            if (_gameplaySetup != null)
+            {
+                _gameplaySetup.didActivateEvent += OnScreenActivated;
+            }
+            if (_levelDetail != null)
+            {
+                _levelDetail.didActivateEvent += OnScreenActivated;
+                _levelDetail.didDeactivateEvent += OnScreenDeactivated;
+            }
         }
 
         public void Dispose()
@@ -42,14 +123,36 @@ namespace JDMemory.UI
             PlayState.SelectionChanged -= Refresh;
             PlayState.HistoryChanged -= Refresh;
             UpdateInfo.Changed -= OnUpdateInfoChanged;
+            if (_gameplaySetup != null)
+            {
+                _gameplaySetup.didActivateEvent -= OnScreenActivated;
+            }
+            if (_levelDetail != null)
+            {
+                _levelDetail.didActivateEvent -= OnScreenActivated;
+                _levelDetail.didDeactivateEvent -= OnScreenDeactivated;
+            }
             if (GameplaySetup.Instance != null)
             {
                 GameplaySetup.Instance.RemoveTab(TabName);
             }
         }
 
+        /// <summary>画面が切り替わると、出す譜面（ソロ／部屋／選んでいる曲）が変わることがある</summary>
+        private void OnScreenActivated(bool firstActivation, bool addedToHierarchy, bool screenSystemEnabling)
+        {
+            Refresh();
+        }
+
+        private void OnScreenDeactivated(bool removedFromHierarchy, bool screenSystemDisabling)
+        {
+            Refresh();
+        }
+
         private void Refresh()
         {
+            Notify(nameof(ContextText));
+            Notify(nameof(HasContext));
             Notify(nameof(MapInfo));
             Notify(nameof(WarningText));
             Notify(nameof(JdValue));
@@ -129,6 +232,26 @@ namespace JDMemory.UI
 
         // ---- 譜面の情報 ------------------------------------------------------
 
+        /// <summary>Multiplayer+ の部屋の中だけ、何の曲を出しているかを1行出す</summary>
+        [UIValue("has_context")] public bool HasContext => ContextText.Length > 0;
+
+        [UIValue("context_text")]
+        public string ContextText
+        {
+            get
+            {
+                switch (Context)
+                {
+                    case TabContext.MultiplayerPlusRoom:
+                        return "<color=#88ccff>Multiplayer+ 部屋の曲（開始の瞬間の値が入ります）</color>";
+                    case TabContext.MultiplayerPlusBrowsing:
+                        return "<color=#88ccff>Multiplayer+ 選んでいる曲</color>";
+                    default:
+                        return "";
+                }
+            }
+        }
+
         [UIValue("map_info")]
         public string MapInfo
         {
@@ -137,7 +260,16 @@ namespace JDMemory.UI
                 var s = Selection;
                 if (s == null)
                 {
-                    return "<color=#aaaaaa>曲を選ぶと、この譜面の履歴が表示されます</color>";
+                    switch (Context)
+                    {
+                        case TabContext.MultiplayerPlusRoom:
+                            string status = PlayState.RoomStatus;
+                            return $"<color=#aaaaaa>{(status.Length > 0 ? status : "部屋の曲を読み取れません")}</color>";
+                        case TabContext.Unsupported:
+                            return "<color=#aaaaaa>この画面では使えません（ソロ・MP+ のみ）</color>";
+                        default:
+                            return "<color=#aaaaaa>曲を選ぶと、この譜面の履歴が表示されます</color>";
+                    }
                 }
                 return $"<b>{Escape(Truncate(s.SongName, 20))}</b> <color=#ffcc66>{s.DifficultyLabel}</color>"
                      + $"  NJS {s.Njs:0.#}  初期値 JD {s.OriginalJD:0.0#} / {s.OriginalRT:0}ms";
@@ -155,6 +287,10 @@ namespace JDMemory.UI
                 if (!Config.Enabled)
                 {
                     return "<color=#aaaaaa>オフ：JDは変えずに、履歴だけ記録します</color>";
+                }
+                if (IsMultiplayerPlus && !Config.UseInMultiplayer)
+                {
+                    return "<color=#aaaaaa>「マルチでも JD を変える」がオフです（JDは変えずに、結果だけ記録します）</color>";
                 }
                 if (IsJDFixerEnabled())
                 {
@@ -439,7 +575,12 @@ namespace JDMemory.UI
         public bool UseInMultiplayer
         {
             get => Config.UseInMultiplayer;
-            set => Config.UseInMultiplayer = value;
+            set
+            {
+                Config.UseInMultiplayer = value;
+                Notify(nameof(WarningText));
+                Notify(nameof(HasWarning));
+            }
         }
 
         [UIValue("pin_tab_first")]
